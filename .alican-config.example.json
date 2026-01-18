@@ -1,0 +1,28 @@
+{
+  "projectName": "my-project",
+  "projectRoot": "/path/to/project",
+  "hasClaudeMd": true,
+  "stack": {
+    "runtime": "bun",
+    "packageManager": "bun",
+    "typescript": true,
+    "frontend": "react",
+    "backend": "hono",
+    "database": "sqlite",
+    "orm": "drizzle",
+    "buildTool": "vite",
+    "testFramework": "vitest",
+    "cssFramework": "tailwind",
+    "uiLibrary": "shadcn",
+    "i18n": "i18next",
+    "monorepo": "workspaces",
+    "linters": "eslint,prettier"
+  },
+  "commands": {
+    "install": "bun install",
+    "dev": "bun run dev",
+    "build": "bun run build",
+    "test": "bun test",
+    "lint": "bun run lint"
+  }
+}
