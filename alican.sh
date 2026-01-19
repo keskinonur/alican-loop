@@ -8,6 +8,7 @@
 # Seçenekler:
 #   -m, --mod <mod>        Çalışma modu: ozellik|hata|duzenleme|test (varsayılan: ozellik)
 #   -p, --plan <dosya>     Çalışılacak plan dosyası (varsayılan: otomatik)
+#   -r, --root <dir>       Proje kökü (varsayılan: bulunduğun dizin)
 #   -d, --kuru-calistir    Çalıştırmadan ne yapılacağını göster
 #   -v, --ayrintili        Ayrıntılı çıktı
 #   -c, --devam            Son oturumdan devam et
@@ -17,7 +18,8 @@
 # Örnekler:
 #   ./alican.sh 5                       # 5 tur özellik modu
 #   ./alican.sh -m hata 3               # 3 tur hata düzeltme
-#   ./alican.sh -p plans/kimlik.json 2  # Belirli plan, 2 tur
+#   ./alican.sh -r /path/to/project 3   # Belirli proje kökü, 3 tur
+#   ./alican.sh -p .alican/plans/kimlik.json 2  # Belirli plan, 2 tur
 #   ./alican.sh --tespit                # Teknoloji yığınını göster
 #
 # Kaynak: https://ghuntley.com/ralph/
@@ -37,20 +39,17 @@ readonly NC='\033[0m' # Renk yok
 
 # Yapılandırma
 readonly SCRIPT_DIR="${0:A:h}"
-readonly PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-readonly PLANS_DIR="$SCRIPT_DIR/plans"
-readonly PROGRESS_FILE="$SCRIPT_DIR/progress.txt"
-# Config file (check alican first, then ralph for backwards compatibility)
-if [[ -f "$PROJECT_ROOT/.alican-config.json" ]]; then
-    readonly CONFIG_FILE="$PROJECT_ROOT/.alican-config.json"
-else
-    readonly CONFIG_FILE="$PROJECT_ROOT/.ralph-config.json"
-fi
+PROJECT_ROOT=""
+ALICAN_DIR=""
+PLANS_DIR=""
+PROGRESS_FILE=""
+CONFIG_FILE=""
 readonly TIMESTAMP=$(date +"%Y-%m-%d %H:%M:%S")
 
 # Varsayılan değerler
 MOD="ozellik"
 PLAN_FILE=""
+PROJECT_ROOT_OVERRIDE=""
 KURU_CALISTIR=false
 AYRINTILI=false
 DEVAM=false
@@ -99,7 +98,32 @@ log_alican() { echo -e "${SARI}[ALİCAN]${NC} $(rastgele_replik)"; }
 
 # Yardım göster
 show_help() {
-    head -26 "$0" | tail -21 | sed 's/^#//' | sed 's/^ //'
+    cat << 'EOF'
+Kullanım:
+  ./alican.sh [seçenekler] <tur_sayısı>
+  ./alican.sh tespit [--root <dir>]
+
+Seçenekler:
+  -m, --mod <mod>        Çalışma modu: ozellik|hata|duzenleme|test (varsayılan: ozellik)
+  -p, --plan <dosya>     Çalışılacak plan dosyası (varsayılan: otomatik)
+  -r, --root <dir>       Proje kökü (varsayılan: bulunduğun dizin)
+  -d, --kuru-calistir    Çalıştırmadan ne yapılacağını göster
+  -v, --ayrintili        Ayrıntılı çıktı
+  -c, --devam            Son oturumdan devam et
+  --tespit               Proje teknoloji yığınını tespit edip göster
+  -h, --yardim           Bu yardım mesajını göster
+
+Komutlar:
+  tespit, surahi         Proje yığınını tespit edip göster
+  help, yardim           Yardım göster
+
+Örnekler:
+  ./alican.sh 5
+  ./alican.sh -m hata 3
+  ./alican.sh -r /path/to/project 3
+  ./alican.sh -p .alican/plans/kimlik.json 2
+  ./alican.sh tespit --root /path/to/project
+EOF
     exit 0
 }
 
@@ -115,6 +139,10 @@ parse_args() {
                 PLAN_FILE="$2"
                 shift 2
                 ;;
+            -r|--root|--project)
+                PROJECT_ROOT_OVERRIDE="$2"
+                shift 2
+                ;;
             -d|--kuru-calistir)
                 KURU_CALISTIR=true
                 shift
@@ -126,6 +154,13 @@ parse_args() {
             -c|--devam)
                 DEVAM=true
                 shift
+                ;;
+            tespit|detect|surahi)
+                SADECE_TESPIT=true
+                shift
+                ;;
+            help|yardim)
+                show_help
                 ;;
             --tespit|--detect)
                 SADECE_TESPIT=true
@@ -147,6 +182,29 @@ parse_args() {
     done
 }
 
+# Proje kökünü ayarla
+resolve_project_root() {
+    local root="${PROJECT_ROOT_OVERRIDE:-$PWD}"
+
+    if [[ ! -d "$root" ]]; then
+        log_hata "Proje kökü bulunamadı: $root"
+        exit 1
+    fi
+
+    PROJECT_ROOT="$(cd "$root" && pwd)"
+    ALICAN_DIR="$PROJECT_ROOT/.alican"
+    PLANS_DIR="$ALICAN_DIR/plans"
+    PROGRESS_FILE="$ALICAN_DIR/progress.txt"
+
+    if [[ -f "$PROJECT_ROOT/.alican-config.json" ]]; then
+        CONFIG_FILE="$PROJECT_ROOT/.alican-config.json"
+    elif [[ -f "$PROJECT_ROOT/.ralph-config.json" ]]; then
+        CONFIG_FILE="$PROJECT_ROOT/.ralph-config.json"
+    else
+        CONFIG_FILE=""
+    fi
+}
+
 # Tespit scriptini yükle
 source "$SCRIPT_DIR/surahi.sh"
 
@@ -155,8 +213,8 @@ detect_stack() {
     log_adim "Proje yığını tespit ediliyor..."
 
     # Önce yapılandırma dosyasını kontrol et
-    if [[ -f "$CONFIG_FILE" ]]; then
-        log_bilgi ".ralph-config.json bulundu, özel ayarlar kullanılıyor"
+    if [[ -n "$CONFIG_FILE" && -f "$CONFIG_FILE" ]]; then
+        log_bilgi "$(basename "$CONFIG_FILE") bulundu, özel ayarlar kullanılıyor"
         STACK_JSON=$(cat "$CONFIG_FILE")
     else
         STACK_JSON=$(detect_project_stack "$PROJECT_ROOT")
@@ -282,7 +340,7 @@ find_plan() {
 
     if [[ -z "$plan" ]]; then
         log_uyari "$PLANS_DIR içinde plan dosyası bulunamadı"
-        log_bilgi "Oluşturmak için: ./hoca.sh"
+        log_bilgi "Oluşturmak için: \"$SCRIPT_DIR/hoca.sh\" --root \"$PROJECT_ROOT\""
         echo ""
         return
     fi
@@ -338,10 +396,15 @@ build_prompt() {
 
     # Ortak bağlam başlığı
     local context_files="OKUNACAK BAĞLAM DOSYALARI:\n"
+    local plan_display="$plan"
+    local progress_display="$PROGRESS_FILE"
+    [[ -n "$plan" && "$plan" == "$PROJECT_ROOT/"* ]] && plan_display="${plan#$PROJECT_ROOT/}"
+    [[ -n "$PROGRESS_FILE" && "$PROGRESS_FILE" == "$PROJECT_ROOT/"* ]] && progress_display="${PROGRESS_FILE#$PROJECT_ROOT/}"
+
     [[ "$HAS_CLAUDE_MD" == "true" ]] && context_files+="- @CLAUDE.md (proje dokümantasyonu)\n"
     [[ -f "$PROJECT_ROOT/todo.md" ]] && context_files+="- @todo.md (proje yapılacaklar listesi)\n"
-    [[ -n "$plan" ]] && context_files+="- @$plan (özellik planı)\n"
-    [[ -f "$PROGRESS_FILE" ]] && context_files+="- @docs-tr/progress.txt (oturum geçmişi)\n"
+    [[ -n "$plan" ]] && context_files+="- @$plan_display (özellik planı)\n"
+    [[ -f "$PROGRESS_FILE" ]] && context_files+="- @$progress_display (oturum geçmişi)\n"
 
     # Mod adını İngilizce'ye çevir (Claude için)
     local mode_en="feature"
@@ -548,6 +611,7 @@ run_iteration() {
 # Ana çalıştırma
 main() {
     parse_args "$@"
+    resolve_project_root
 
     # Önce proje yığınını tespit et
     detect_stack

@@ -96,6 +96,7 @@ detect_runtime() {
 get_all_pkg_content() {
     local root="$1"
     local content=""
+    setopt local_options null_glob
 
     # Root package.json
     [[ -f "$root/package.json" ]] && content+=$(cat "$root/package.json" 2>/dev/null)
@@ -224,6 +225,7 @@ detect_database() {
     local root="$1"
     local db="unknown"
     local orm="none"
+    setopt local_options null_glob
 
     if [[ -f "$root/package.json" ]]; then
         local pkg_content
@@ -260,8 +262,8 @@ detect_database() {
     fi
 
     # Check for database files
-    [[ -f "$root/data/"*.db ]] && db="sqlite"
-    [[ -f "$root/"*.db ]] && db="sqlite"
+    local db_files=("$root"/data/*.db "$root"/*.db)
+    (( ${#db_files[@]} > 0 )) && db="sqlite"
 
     echo "$db|$orm"
 }

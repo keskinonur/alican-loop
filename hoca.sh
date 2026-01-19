@@ -7,11 +7,13 @@
 #
 # Seçenekler:
 #   -o, --cikti <dosya>    Çıktı dosya adı (varsayılan: otomatik)
+#   -r, --root <dir>       Proje kökü (varsayılan: bulunduğun dizin)
 #   --tespit               Proje yığınını göster ve çık
 #   -h, --yardim           Bu yardım mesajını göster
 #
 # Örnekler:
 #   ./hoca.sh                                    # YZ eksikleri analiz eder
+#   ./hoca.sh --root /path/to/project            # Belirli proje kökü ile analiz
 #   ./hoca.sh "kullanıcı kimlik doğrulaması ekle" # Belirli özelliği analiz et
 #   ./hoca.sh --tespit                           # Teknoloji yığınını göster
 #
@@ -32,20 +34,17 @@ readonly NC='\033[0m'
 
 # Yapılandırma
 readonly SCRIPT_DIR="${0:A:h}"
-readonly PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-readonly PLANS_DIR="$SCRIPT_DIR/plans"
-# Config file (check alican first, then ralph for backwards compatibility)
-if [[ -f "$PROJECT_ROOT/.alican-config.json" ]]; then
-    readonly CONFIG_FILE="$PROJECT_ROOT/.alican-config.json"
-else
-    readonly CONFIG_FILE="$PROJECT_ROOT/.ralph-config.json"
-fi
+PROJECT_ROOT=""
+ALICAN_DIR=""
+PLANS_DIR=""
+CONFIG_FILE=""
 readonly TIMESTAMP=$(date +"%Y%m%d_%H%M%S")
 
 # Seçenekler
 OUTPUT_FILE=""
 SADECE_TESPIT=false
 PROMPT=""
+PROJECT_ROOT_OVERRIDE=""
 
 # Tespit edilen yığın
 STACK_JSON=""
@@ -96,7 +95,27 @@ log_hoca() { echo -e "${MAGENTA}[HOCA]${NC} $(rastgele_replik)"; }
 
 # Yardım göster
 show_help() {
-    head -16 "$0" | tail -12 | sed 's/^#//' | sed 's/^ //'
+    cat << 'EOF'
+Kullanım:
+  ./hoca.sh [seçenekler] [prompt]
+  ./hoca.sh tespit [--root <dir>]
+
+Seçenekler:
+  -o, --cikti <dosya>    Çıktı dosya adı (varsayılan: otomatik)
+  -r, --root <dir>       Proje kökü (varsayılan: bulunduğun dizin)
+  --tespit               Proje yığınını göster ve çık
+  -h, --yardim           Bu yardım mesajını göster
+
+Komutlar:
+  tespit, surahi         Proje yığınını tespit edip göster
+  help, yardim           Yardım göster
+
+Örnekler:
+  ./hoca.sh
+  ./hoca.sh --root /path/to/project
+  ./hoca.sh "kullanıcı kimlik doğrulaması ekle"
+  ./hoca.sh tespit --root /path/to/project
+EOF
     exit 0
 }
 
@@ -107,6 +126,17 @@ parse_args() {
             -o|--cikti|--output)
                 OUTPUT_FILE="$2"
                 shift 2
+                ;;
+            -r|--root|--project)
+                PROJECT_ROOT_OVERRIDE="$2"
+                shift 2
+                ;;
+            tespit|detect|surahi)
+                SADECE_TESPIT=true
+                shift
+                ;;
+            help|yardim)
+                show_help
                 ;;
             --tespit|--detect)
                 SADECE_TESPIT=true
@@ -128,6 +158,28 @@ parse_args() {
     done
 }
 
+# Proje kökünü ayarla
+resolve_project_root() {
+    local root="${PROJECT_ROOT_OVERRIDE:-$PWD}"
+
+    if [[ ! -d "$root" ]]; then
+        log_hata "Proje kökü bulunamadı: $root"
+        exit 1
+    fi
+
+    PROJECT_ROOT="$(cd "$root" && pwd)"
+    ALICAN_DIR="$PROJECT_ROOT/.alican"
+    PLANS_DIR="$ALICAN_DIR/plans"
+
+    if [[ -f "$PROJECT_ROOT/.alican-config.json" ]]; then
+        CONFIG_FILE="$PROJECT_ROOT/.alican-config.json"
+    elif [[ -f "$PROJECT_ROOT/.ralph-config.json" ]]; then
+        CONFIG_FILE="$PROJECT_ROOT/.ralph-config.json"
+    else
+        CONFIG_FILE=""
+    fi
+}
+
 # Tespit scriptini yükle
 source "$SCRIPT_DIR/surahi.sh"
 
@@ -135,8 +187,8 @@ source "$SCRIPT_DIR/surahi.sh"
 detect_stack() {
     log_bilgi "Proje yığını tespit ediliyor..."
 
-    if [[ -f "$CONFIG_FILE" ]]; then
-        log_bilgi ".ralph-config.json bulundu"
+    if [[ -n "$CONFIG_FILE" && -f "$CONFIG_FILE" ]]; then
+        log_bilgi "$(basename "$CONFIG_FILE") bulundu"
         STACK_JSON=$(cat "$CONFIG_FILE")
     else
         STACK_JSON=$(detect_project_stack "$PROJECT_ROOT")
@@ -440,6 +492,7 @@ show_summary() {
 # Ana fonksiyon
 main() {
     parse_args "$@"
+    resolve_project_root
 
     echo ""
     echo -e "${CAMGOBEGI}╔═══════════════════════════════════════════════════════╗${NC}"
@@ -497,11 +550,11 @@ main() {
         echo ""
         log_bilgi "Alican başlatılıyor..."
         echo -e "${MAGENTA}[HOCA]${NC} Haydi Alican, çalışmaya başla!"
-        exec "$SCRIPT_DIR/alican.sh" -p "$OUTPUT_FILE" "$iterations"
+        exec "$SCRIPT_DIR/alican.sh" --root "$PROJECT_ROOT" -p "$OUTPUT_FILE" "$iterations"
     else
         echo ""
         log_bilgi "Alican'ı manuel başlatmak için:"
-        echo -e "  ${CAMGOBEGI}./docs-tr/alican.sh -p \"$OUTPUT_FILE\" ${#PRD_TASKS[@]}${NC}"
+        echo -e "  ${CAMGOBEGI}\"$SCRIPT_DIR/alican.sh\" --root \"$PROJECT_ROOT\" -p \"$OUTPUT_FILE\" ${#PRD_TASKS[@]}${NC}"
         echo ""
     fi
 }
