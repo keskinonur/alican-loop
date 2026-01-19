@@ -101,6 +101,7 @@ Komutlar:
 Seçenekler:
   -o, --cikti <dosya>    Çıktı dosya adı
   -r, --root <dir>       Proje kökü (varsayılan: bulunduğun dizin)
+  --prompt <metin>       Prompt'u zorla (tespit gibi kelimelerle başlasa bile)
   --tespit               Tespit edilen yığını göster
   -h, --yardim           Yardım göster
 
@@ -111,6 +112,7 @@ Komutlar:
   /path/to/alican-loop/hoca.sh
   /path/to/alican-loop/hoca.sh "kullanıcı kimlik doğrulaması ekle"
   /path/to/alican-loop/hoca.sh --root /proje/yolunuz
+  /path/to/alican-loop/hoca.sh --prompt "tespit raporu oluştur"
   /path/to/alican-loop/hoca.sh tespit --root /proje/yolunuz
 ```
 

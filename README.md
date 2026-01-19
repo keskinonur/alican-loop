@@ -101,6 +101,7 @@ Examples:
 Options:
   -o, --cikti <file>   Output filename
   -r, --root <dir>     Project root (default: current directory)
+  --prompt <text>      Force a prompt (even if it starts with "tespit")
   --tespit             Show detected tech stack
   -h, --yardim         Show help
 
@@ -111,6 +112,7 @@ Examples:
   /path/to/alican-loop/hoca.sh
   /path/to/alican-loop/hoca.sh "add user authentication"
   /path/to/alican-loop/hoca.sh --root /path/to/your/project
+  /path/to/alican-loop/hoca.sh --prompt "tespit report"
   /path/to/alican-loop/hoca.sh tespit --root /path/to/your/project
 ```
 

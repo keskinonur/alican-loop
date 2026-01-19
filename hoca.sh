@@ -103,6 +103,7 @@ Kullanım:
 Seçenekler:
   -o, --cikti <dosya>    Çıktı dosya adı (varsayılan: otomatik)
   -r, --root <dir>       Proje kökü (varsayılan: bulunduğun dizin)
+  --prompt <metin>       Prompt'u zorla (tespit gibi kelimelerle başlasa bile)
   --tespit               Proje yığınını göster ve çık
   -h, --yardim           Bu yardım mesajını göster
 
@@ -114,6 +115,7 @@ Komutlar:
   ./hoca.sh
   ./hoca.sh --root /path/to/project
   ./hoca.sh "kullanıcı kimlik doğrulaması ekle"
+  ./hoca.sh --prompt "tespit raporu oluştur"
   ./hoca.sh tespit --root /path/to/project
 EOF
     exit 0
@@ -130,6 +132,16 @@ parse_args() {
             -r|--root|--project)
                 PROJECT_ROOT_OVERRIDE="$2"
                 shift 2
+                ;;
+            --prompt)
+                shift
+                PROMPT="$*"
+                break
+                ;;
+            --)
+                shift
+                PROMPT="$*"
+                break
                 ;;
             tespit|detect|surahi)
                 SADECE_TESPIT=true
@@ -165,6 +177,14 @@ resolve_project_root() {
     if [[ ! -d "$root" ]]; then
         log_hata "Proje kökü bulunamadı: $root"
         exit 1
+    fi
+
+    local resolved_root
+    resolved_root="$(cd "$root" && pwd)"
+    if [[ -z "$PROJECT_ROOT_OVERRIDE" && "$resolved_root" == "$SCRIPT_DIR" ]]; then
+        root="$SCRIPT_DIR/.."
+    else
+        root="$resolved_root"
     fi
 
     PROJECT_ROOT="$(cd "$root" && pwd)"

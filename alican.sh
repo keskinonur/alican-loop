@@ -191,6 +191,14 @@ resolve_project_root() {
         exit 1
     fi
 
+    local resolved_root
+    resolved_root="$(cd "$root" && pwd)"
+    if [[ -z "$PROJECT_ROOT_OVERRIDE" && "$resolved_root" == "$SCRIPT_DIR" ]]; then
+        root="$SCRIPT_DIR/.."
+    else
+        root="$resolved_root"
+    fi
+
     PROJECT_ROOT="$(cd "$root" && pwd)"
     ALICAN_DIR="$PROJECT_ROOT/.alican"
     PLANS_DIR="$ALICAN_DIR/plans"
@@ -326,17 +334,46 @@ find_plan() {
         if [[ -f "$PLAN_FILE" ]]; then
             echo "$PLAN_FILE"
             return
-        elif [[ -f "$PLANS_DIR/$PLAN_FILE" ]]; then
+        fi
+
+        if [[ "$PLAN_FILE" != /* ]]; then
+            if [[ -f "$PROJECT_ROOT/$PLAN_FILE" ]]; then
+                echo "$PROJECT_ROOT/$PLAN_FILE"
+                return
+            fi
+
+            if [[ "$PLAN_FILE" == plans/* ]]; then
+                local mapped_plan="$PLANS_DIR/${PLAN_FILE#plans/}"
+                if [[ -f "$mapped_plan" ]]; then
+                    echo "$mapped_plan"
+                    return
+                fi
+            fi
+        fi
+
+        if [[ -f "$PLANS_DIR/$PLAN_FILE" ]]; then
             echo "$PLANS_DIR/$PLAN_FILE"
             return
-        else
-            log_hata "Plan dosyası bulunamadı: $PLAN_FILE"
-            exit 1
         fi
+
+        log_hata "Plan dosyası bulunamadı: $PLAN_FILE"
+        exit 1
     fi
 
     # En son plan dosyasını bul
-    local plan=$(find "$PLANS_DIR" -name "*.json" -type f 2>/dev/null | grep -v "example" | head -1)
+    setopt local_options null_glob
+    local plans=("$PLANS_DIR"/*.json)
+    local filtered_plans=()
+    local plan
+    local plan_file
+
+    for plan_file in "${plans[@]}"; do
+        [[ "$plan_file" == *example* ]] || filtered_plans+=("$plan_file")
+    done
+
+    if (( ${#filtered_plans[@]} > 0 )); then
+        plan=$(ls -t -- "${filtered_plans[@]}" 2>/dev/null | head -1)
+    fi
 
     if [[ -z "$plan" ]]; then
         log_uyari "$PLANS_DIR içinde plan dosyası bulunamadı"
